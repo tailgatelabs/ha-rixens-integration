@@ -102,7 +102,8 @@
           "shutting_down": "Shutting down",
           "shutting_down_to_standby": "Shutting down to standby",
           "paused": "Paused",
-          "error": "Error"
+          "error": "Error",
+          "other": "Other"
         },
         "state_attributes": {
           "raw_state": {

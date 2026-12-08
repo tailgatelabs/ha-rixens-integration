@@ -14,6 +14,9 @@ and this project adheres to
   API docs ask. Fan changes that send two commands no longer burst.
 - Status polls are no longer retried within a poll; the last data is kept
   through missed polls instead. Commands are retried once instead of twice.
+- The Heater state sensor shows **Other** instead of Unknown for state codes
+  Rixen's hasn't named yet (such as 32, 14 and 11, seen between Running and
+  Shutting down). The code is still in the `raw_state` attribute (#101).
 
 ## [1.3.0] - 2026-10-28
 

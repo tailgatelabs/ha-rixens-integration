@@ -147,11 +147,13 @@ class TestSensorEntity:
             (31, "shutting_down_to_standby"),
             (40, "paused"),
             (200, "error"),
-            (11, None),
+            (11, "other"),
+            (14, "other"),
+            (32, "other"),
         ],
     )
     def test_heater_state(self, mock_coordinator, raw, expected):
-        """heaterstate maps known values to named states; others are unknown."""
+        """heaterstate maps known values to named states; others are "other"."""
         mock_coordinator.data = make_rixens_data(heater_state=raw)
         sensor = self._make_sensor(mock_coordinator, "heater_state")
         assert sensor.native_value == expected
@@ -171,6 +173,7 @@ class TestSensorEntity:
             "shutting_down_to_standby",
             "paused",
             "error",
+            "other",
         ]
         assert sensor.entity_category == EntityCategory.DIAGNOSTIC
 
