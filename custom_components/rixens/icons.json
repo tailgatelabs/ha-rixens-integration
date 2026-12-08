@@ -58,12 +58,15 @@
         "state": {
           "off": "mdi:radiator-off",
           "starting_cold": "mdi:fire-alert",
+          "pre_purge": "mdi:weather-windy",
           "starting_warm": "mdi:fire-alert",
           "cold_blow": "mdi:weather-windy",
+          "self_test": "mdi:clipboard-check-outline",
           "stabilizing_flame": "mdi:fire-alert",
           "running": "mdi:fire",
           "shutting_down": "mdi:fire-off",
           "shutting_down_to_standby": "mdi:fire-off",
+          "medium_regulation": "mdi:fire",
           "paused": "mdi:pause-circle-outline",
           "error": "mdi:alert-circle",
           "other": "mdi:help-circle-outline"

@@ -75,19 +75,23 @@ GLYCOL_TANK_STATES: dict[int, str] = {
 
 # Heater operating state, read from heaterstate. Names are from Rixen's list
 # (#71), which carries over Eberspächer's state codes and may not be complete;
-# 200 is the documented error state. Any other value is reported as "other",
-# with the raw code in the raw_state attribute (e.g. 32, 14 and 11, seen
-# between running and shutting down in #101).
+# 200 is the documented error state. 11, 14 and 32 come from an unverified
+# Rixen's internal document (#72); they were seen between running and shutting
+# down on a heater with a suspected furnace problem (#101). Any other value is
+# reported as "other", with the raw code in the raw_state attribute.
 HEATER_STATE_OTHER = "other"
 HEATER_STATES: dict[int, str] = {
     0: "off",
     10: "starting_cold",  # Initial cold start: glow plug warming, pump priming
+    11: "pre_purge",  # Unverified: fan clears the burner before ignition
     12: "starting_warm",  # Warm start
     13: "cold_blow",  # Cold blow
+    14: "self_test",  # Unverified: ECU checks pump, fan motor and sensors
     15: "stabilizing_flame",  # Flame stabilization window
     20: "running",
     30: "shutting_down",  # After run to shutdown
     31: "shutting_down_to_standby",  # After run to standby
+    32: "medium_regulation",  # Unverified: medium stage to avoid boiling over
     40: "paused",  # Pause; seen before a start requested while still hot
     200: "error",
 }
