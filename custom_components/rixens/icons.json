@@ -65,7 +65,8 @@
           "shutting_down": "mdi:fire-off",
           "shutting_down_to_standby": "mdi:fire-off",
           "paused": "mdi:pause-circle-outline",
-          "error": "mdi:alert-circle"
+          "error": "mdi:alert-circle",
+          "other": "mdi:help-circle-outline"
         }
       },
       "glycol_tank": {

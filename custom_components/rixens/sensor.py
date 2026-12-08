@@ -75,7 +75,10 @@ GLYCOL_TANK_STATES: dict[int, str] = {
 
 # Heater operating state, read from heaterstate. Names are from Rixen's list
 # (#71), which carries over Eberspächer's state codes and may not be complete;
-# 200 is the documented error state. Any other value is reported as unknown.
+# 200 is the documented error state. Any other value is reported as "other",
+# with the raw code in the raw_state attribute (e.g. 32, 14 and 11, seen
+# between running and shutting down in #101).
+HEATER_STATE_OTHER = "other"
 HEATER_STATES: dict[int, str] = {
     0: "off",
     10: "starting_cold",  # Initial cold start: glow plug warming, pump priming
@@ -236,9 +239,9 @@ SENSOR_DESCRIPTIONS: tuple[RixensSensorEntityDescription, ...] = (
         key="heater_state",
         translation_key="heater_state",
         device_class=SensorDeviceClass.ENUM,
-        options=list(HEATER_STATES.values()),
+        options=[*HEATER_STATES.values(), HEATER_STATE_OTHER],
         entity_category=EntityCategory.DIAGNOSTIC,
-        value_fn=lambda data: HEATER_STATES.get(data.heater_state),
+        value_fn=lambda data: HEATER_STATES.get(data.heater_state, HEATER_STATE_OTHER),
         attributes_fn=lambda data: {"raw_state": data.heater_state},
     ),
     RixensSensorEntityDescription(
