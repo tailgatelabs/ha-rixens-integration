@@ -95,12 +95,15 @@
         "state": {
           "off": "Off",
           "starting_cold": "Starting (cold)",
+          "pre_purge": "Pre-purge",
           "starting_warm": "Starting (warm)",
           "cold_blow": "Cold blow",
+          "self_test": "Self-test",
           "stabilizing_flame": "Stabilizing flame",
           "running": "Running",
           "shutting_down": "Shutting down",
           "shutting_down_to_standby": "Shutting down to standby",
+          "medium_regulation": "Medium regulation",
           "paused": "Paused",
           "error": "Error",
           "other": "Other"

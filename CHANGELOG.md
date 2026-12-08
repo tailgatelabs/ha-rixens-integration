@@ -8,6 +8,13 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Added
+
+- Heater state names for 11 (Pre-purge), 14 (Self-test) and 32 (Medium
+  regulation), seen between Running and Shutting down (#101). These come from
+  an internal Rixen's document that Rixen's hasn't verified, so they may change
+  (#72).
+
 ### Changed
 
 - Requests to the controller are sent one at a time, at least 1 s apart, as the
@@ -15,8 +22,8 @@ and this project adheres to
 - Status polls are no longer retried within a poll; the last data is kept
   through missed polls instead. Commands are retried once instead of twice.
 - The Heater state sensor shows **Other** instead of Unknown for state codes
-  Rixen's hasn't named yet (such as 32, 14 and 11, seen between Running and
-  Shutting down). The code is still in the `raw_state` attribute (#101).
+  Rixen's hasn't named yet. The code is still in the `raw_state` attribute
+  (#101).
 
 ## [1.3.0] - 2026-10-28
 
