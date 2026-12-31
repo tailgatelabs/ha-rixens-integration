@@ -11,12 +11,24 @@ and this project adheres to
 ### Added
 
 - Heater state names for 11 (Pre-purge), 14 (Self-test) and 32 (Medium
-  regulation), seen between Running and Shutting down (#101). These come from
-  an internal Rixen's document that Rixen's hasn't verified, so they may change
+  regulation), seen between Running and Shutting down (#101). These come from an
+  internal Rixen's document that Rixen's hasn't verified, so they may change
   (#72).
+
+### Fixed
+
+- Heater faults sent as Eberspächer P-codes (e.g. `P000307`), as Rixen's new API
+  guide describes, were read as "no fault". They now set the Heater fault,
+  Active fault and Last fault entities and fire the fault event. For these
+  faults the `code` attribute is the P-code string instead of a number.
+- Humidity is unknown for every negative reading, not only `-999`.
+  Temperature-only cabin sensors that report `-10` showed -1%.
 
 ### Changed
 
+- Documentation links point to Rixen's new
+  [MCS7 API guide](https://rixens.com/pages/mcs7-api-guide), which replaces the
+  Postman docs.
 - Requests to the controller are sent one at a time, at least 1 s apart, as the
   API docs ask. Fan changes that send two commands no longer burst.
 - Status polls are no longer retried within a poll; the last data is kept

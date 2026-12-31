@@ -1,8 +1,9 @@
 """Heater fault codes for the Rixens integration.
 
 status.xml reports faults in <heater1-faults> as AF (active fault) and F1-F5
-(stored faults, F1 most recent). The official API docs do not describe these
-fields. The values are the classic numeric Eberspächer fault codes (0-255).
+(stored faults, F1 most recent). Per the API docs a value is "0" (no fault),
+"255" (bus inactive) or an Eberspächer S3 P-code such as "P000307". Other
+numbers are treated as classic numeric Eberspächer fault codes.
 
 Descriptions and error classes come from Eberspächer's fault code table for
 the Hydronic S3 CS (repair instructions 25.2696.95.2682.0D, 05.2020), which
@@ -11,8 +12,8 @@ the pairs published at
 https://www.butlertechnik.com/eberspacher-fault-codes-for-airtronic-and-espar-hydronic-heaters
 
 P-codes with no published numeric code (e.g. water pump faults P000250-P000259)
-are not listed and report FAULT_OTHER until a real fault shows their value.
-The mapping is unconfirmed by Rixen's (see #76); the raw code is always exposed.
+are not listed and report FAULT_OTHER, whichever form the device sends. The
+mapping is unconfirmed by Rixen's (see #76); the raw code is always exposed.
 """
 
 from __future__ import annotations
@@ -24,8 +25,8 @@ from .api import RixensData
 # heaterstate value documented as "200 error state"
 HEATER_STATE_ERROR = 200
 
-# Raw value that does not name a fault. Seen as AF=255 in the manufacturer's
-# sample with the heater off and no battery voltage; treated as "no data".
+# Raw value that does not name a fault: documented as "bus inactive", so there
+# is no data from the heater.
 FAULT_NO_DATA = 255
 
 FAULT_NONE = "no_fault"
@@ -106,6 +107,14 @@ FAULT_CODES: dict[int, FaultInfo] = {
     99: FaultInfo("output_stage_lockout", "P000303", CLASS_SERVICE),
 }
 
+# The same faults by P-code; some entries cover two, e.g. "P000310/P000311"
+_FAULTS_BY_P_CODE: dict[str, FaultInfo] = {
+    p_code: info
+    for info in FAULT_CODES.values()
+    if info.p_code
+    for p_code in info.p_code.split("/")
+}
+
 # Every state a fault enum sensor can report, in a stable order
 FAULT_OPTIONS: list[str] = [
     *dict.fromkeys(info.key for info in FAULT_CODES.values()),
@@ -115,35 +124,46 @@ FAULT_OPTIONS: list[str] = [
 STORED_FAULT_NAMES = ("F1", "F2", "F3", "F4", "F5")
 
 
-def fault_key(code: int | None) -> str | None:
+def _fault_info(code: int | str | None) -> FaultInfo | None:
+    """Return the known fault for a raw numeric code or P-code."""
+    if isinstance(code, str):
+        return _FAULTS_BY_P_CODE.get(code)
+    return FAULT_CODES.get(code) if code is not None else None
+
+
+def fault_key(code: int | str | None) -> str | None:
     """Return the fault name for a raw code, or None when there is no data."""
     if code is None or code == FAULT_NO_DATA:
         return None
-    info = FAULT_CODES.get(code)
+    info = _fault_info(code)
     return info.key if info else FAULT_OTHER
 
 
-def fault_attributes(code: int | None) -> dict[str, str | int | None]:
+def fault_attributes(code: int | str | None) -> dict[str, str | int | None]:
     """Return the raw code with its P-code and error class, where known."""
-    info = FAULT_CODES.get(code) if code is not None else None
+    info = _fault_info(code)
+    if isinstance(code, str):
+        p_code = code
+    else:
+        p_code = info.p_code if info else None
     return {
         "code": code,
-        "p_code": info.p_code if info else None,
+        "p_code": p_code,
         "fault_class": info.fault_class if info else None,
     }
 
 
-def is_fault(code: int | None) -> bool:
+def is_fault(code: int | str | None) -> bool:
     """Return True if a raw code names an actual fault."""
     return fault_key(code) not in (None, FAULT_NONE)
 
 
-def active_fault_code(data: RixensData) -> int | None:
+def active_fault_code(data: RixensData) -> int | str | None:
     """Return the raw active fault code (AF), or None if not reported."""
     return data.heater.faults.get("AF")
 
 
-def stored_fault_codes(data: RixensData) -> list[int]:
+def stored_fault_codes(data: RixensData) -> list[int | str]:
     """Return the raw stored fault codes, most recent (F1) first."""
     faults = data.heater.faults
     return [faults[name] for name in STORED_FAULT_NAMES if name in faults]

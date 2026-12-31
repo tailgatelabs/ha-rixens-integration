@@ -2,3 +2,7 @@ pytest==9.0.3
 pytest-asyncio==1.4.0
 pytest-homeassistant-custom-component==0.13.375
 pytest-cov==7.1.0
+# Transitive dependency of homeassistant. Pinned to the version in its
+# package_constraints.txt: 8.0+ removed recover_adapter, which the test plugin
+# patches, so every test errors. Update together with homeassistant.
+habluetooth==7.1.2

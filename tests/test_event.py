@@ -12,7 +12,9 @@ from custom_components.rixens.event import (
 from .conftest import make_rixens_data
 
 
-def _update(entity: RixensHeaterFaultEvent, mock_coordinator, af: int | None) -> None:
+def _update(
+    entity: RixensHeaterFaultEvent, mock_coordinator, af: int | str | None
+) -> None:
     faults = {} if af is None else {"AF": af}
     mock_coordinator.data = make_rixens_data(faults=faults)
     entity._handle_coordinator_update()
@@ -42,6 +44,21 @@ class TestHeaterFaultEvent:
                 "p_code": "P000200",
                 "fault_class": "fuel_supply_or_pump",
                 "fault": "metering_pump_open",
+            },
+        )
+
+    def test_fires_for_p_code_fault(self, mock_coordinator):
+        entity = self._make(mock_coordinator)
+        with patch.object(entity, "_trigger_event") as trigger:
+            _update(entity, mock_coordinator, 0)
+            _update(entity, mock_coordinator, "P000307")
+        trigger.assert_called_once_with(
+            EVENT_FAULT_DETECTED,
+            {
+                "code": "P000307",
+                "p_code": "P000307",
+                "fault_class": "service",
+                "fault": "can_communication_error",
             },
         )
 

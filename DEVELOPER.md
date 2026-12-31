@@ -38,39 +38,47 @@ custom_components/rixens/
 ## Device API
 
 The integration implements the official
-[Rixen's MCS Local API](https://documenter.getpostman.com/view/55318949/2sBXwnsBuf).
-The manufacturer's field and command descriptions are kept as comments in
-`api.py`. Where the docs differ from observed data, the integration keeps its
-current behaviour; see
+[Rixens MCS7 Local HTTP API](https://rixens.com/pages/mcs7-api-guide). It
+replaces Rixen's earlier Postman documentation, which is no longer online. The
+manufacturer's field and command descriptions are kept as comments in `api.py`.
+Where the docs differ from observed data, the integration keeps its current
+behaviour; see
 [#72](https://github.com/tailgatelabs/ha-rixens-integration/issues/72).
 
-Clarifications from Rixen's (October 2026) that differ from or add to the docs:
+Where the integration knowingly differs from the guide, based on live data and
+Rixen's answers by email (October 2026):
 
-- `heater1.runtime` is in **minutes**, not hours (their web portal shows hours)
-- `glycolstate` is 0 = not up to temp, 1 = ready (yellow, 120–160°F), 2 = above
-  160°F (red). `settings.glycol` may no longer be used
-- `settings.heatsources` is a bitmask of active heat sources only: furnace = 4,
-  electric = 2, engine = 1. Live data also sets 8 while floor heat is active,
-  which their answer does not cover
-- `settings.fanspeed` is `Off`, a percentage, or `Auto` (not `999`). `act=2`
-  with `val=0` sets a 0% speed, and values outside 0–100 are clamped
-- `heaterstate` values come from Eberspächer's state codes; see the Heater State
-  sensor below
+| Field                  | Guide                                              | Integration                                                                                   |
+| ---------------------- | -------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `glycolstate`          | 0 = Warming, 1 = Up to temp                        | Also 2: 0 = not ready, 1 = ready (yellow, 120–160°F), 2 = hot (red, above 160°F), per Rixen's |
+| `settings.glycol`      | Tank tier: 0 Off, 1 Warming, 2 Ready, 3 Max        | Parsed but not used: always 0 in live data, and Rixen's said it may be unused                 |
+| `settings.fanspeed`    | 0–100, 999 = Auto                                  | HW2-1.209 sends `Off`, a percentage or `Auto`; 999 is also accepted                           |
+| `settings.setpoint`    | Tenths of °C                                       | HW2-1.209 sends `Off` while the thermostat is off; reported as unknown                        |
+| `currenthumidity`      | % RH, no scaling                                   | Tenths of % RH (217 = 21.7%)                                                                  |
+| `heater1.dosingpump`   | "ECU-scaled drive value"                           | Divided by 10 for Hz. Fuel consumption and Fuel used depend on this                           |
+| `settings.heatsources` | Bitmask 0–7: furnace = 4, electric = 2, engine = 1 | Not used. Live data also sets 8 for floor heat                                                |
+| `heaterstate`          | 0, 10, 12, 13, 15, 20, 30, 31, 40, 200             | Also names 11, 14 and 32, seen on a user's heater                                             |
 
-> "The controller is state-owned. Command endpoints submit intent, but actual
-> system state must be verified by reading status.xml."
+`act=2` with `val=0` sets a 0% speed rather than turning the fan off, and values
+outside 0–100 are clamped (Rixen's, by email).
+
+> "The MCS7 is a state-owned controller […] Command endpoints submit user intent
+> and return 200 OK with an empty response body; confirm actual state
+> transitions by polling /status.xml."
 
 ### Status Endpoint
 
 `GET /status.xml` — Returns XML with all device state. The docs recommend
-polling every 2–5 seconds for live dashboards and never faster than once per
-second; the integration polls every 8 seconds to reduce recorder writes (#90),
-and refreshes about 1 second after each command so changes show promptly.
+polling every 2–5 seconds for an active UI, every 10–30 seconds for background
+logging, and never faster than once per second; the integration polls every 8
+seconds to reduce recorder writes (#90), and refreshes about 1 second after each
+command so changes show promptly.
 
 - Cabin temperature and setpoint are in **tenths of a degree Celsius** (e.g.,
   171 = 17.1°C); flame, inlet and outlet temperatures are in **hundredths**
-- `currenttemp=-9990` and `currenthumidity=-999` mean no cabin sensor is
-  connected; these are reported as unknown
+- `currenttemp=-9990` means no cabin sensor is connected, and any negative
+  `currenthumidity` (e.g. -10 or -999) means no humidity reading; both are
+  reported as unknown
 - The XML includes Wi‑Fi credentials, so it is never logged
 - Home Assistant handles display unit conversion based on user preferences
 
@@ -153,16 +161,14 @@ water timer) are not implemented yet
 - **Heater State** — Heater operating state (`heaterstate`): Off (0), Starting
   (cold) (10), Starting (warm) (12), Cold blow (13), Stabilizing flame (15),
   Running (20), Shutting down (30), Shutting down to standby (31), Paused (40)
-  or Error (200). Unknown for any other value; the raw number is in the
-  `raw_state` attribute. 200 is documented; the other names come from Rixen's,
-  who note the list carries over Eberspächer's state codes and may not be
-  complete (see
-  [#71](https://github.com/tailgatelabs/ha-rixens-integration/issues/71)). In
-  live data, 10 and 12 are the glow and ignition phase (12 when the heater is
-  still warm from a recent run), 30 is the afterrun with fuel off and the burner
-  motor purging for about 95 s, and 40 comes before a start requested while the
-  heater is still hot, with the burner motor near full speed and no fuel for
-  about 75 s, then 12.
+  or Error (200), as documented in the guide, plus Pre-purge (11), Self-test
+  (14) and Medium regulation (32), which come from an unverified Rixen's
+  document (#72, #101). Other for any other value; the raw number is in the
+  `raw_state` attribute. In live data, 10 and 12 are the glow and ignition phase
+  (12 when the heater is still warm from a recent run), 30 is the afterrun with
+  fuel off and the burner motor purging for about 95 s, and 40 comes before a
+  start requested while the heater is still hot, with the burner motor near full
+  speed and no fuel for about 75 s, then 12.
 - **Firmware Version** — Main controller firmware version
 - **Heat Firmware Version** — Heater module firmware version
 
@@ -192,9 +198,10 @@ water timer) are not implemented yet
 ### Heater Faults
 
 `status.xml` reports faults in `<heater1-faults>`: `AF` is the active fault and
-`F1`–`F5` are the stored faults, with `F1` the most recent. The official docs
-don't describe these fields. The values are the classic numeric Eberspächer
-fault codes.
+`F1`–`F5` are the stored faults, with `F1` the most recent. The guide says each
+value is a string: `0` (no fault), `255` (bus inactive) or an Eberspächer S3
+P-code such as `P000307`. P-codes are looked up directly; other numbers are
+treated as the classic numeric Eberspächer fault codes.
 
 `faults.py` takes fault names and error classes from Eberspächer's fault code
 table for the **Hydronic S3 CS** (repair instructions 25.2696.95.2682.0D,
@@ -202,14 +209,15 @@ table for the **Hydronic S3 CS** (repair instructions 25.2696.95.2682.0D,
 numeric code using the pairs published by
 [Butler Technik](https://www.butlertechnik.com/eberspacher-fault-codes-for-airtronic-and-espar-hydronic-heaters).
 P-codes with no published numeric code (for example water pump faults
-P000250–P000259) aren't listed yet. The mapping is unconfirmed by Rixen's
+P000250–P000259) aren't listed yet, in either form. The mapping is unconfirmed
+by Rixen's
 ([#76](https://github.com/tailgatelabs/ha-rixens-integration/issues/76)).
 Unlisted codes show as **Other fault**, and the raw code is always available as
-an attribute. `AF=255` is treated as "no data", not a fault.
+an attribute. `255` is treated as "no data", not a fault.
 
 Fault attributes:
 
-- `code` — raw numeric code
+- `code` — raw code: a number, or a P-code string if the controller sends one
 - `p_code` — Eberspächer diagnostic code (as shown by EasyScan), e.g. `P00012A`
 - `fault_class` — error class from the table: `service`, `undervoltage`,
   `overvoltage`, `fuel_supply_or_pump`, `water_circuit_or_pump`,
@@ -282,9 +290,10 @@ Firmware versions known to work:
 HW2-1.209 with heat 1.07 is Rixen's latest stable release (October 2026).
 
 Sample `status.xml` files are kept at the repository root and used as test
-fixtures: `example_mcs7_status.xml` (HW2-1.205, from a real device) and
+fixtures: `example_mcs7_status.xml` (HW2-1.205, from a real device),
 `example_mcs7_status_hw2-1.208.xml` (HW2-1.208, the manufacturer's sample from
-the official docs, Wi‑Fi credentials redacted).
+the earlier docs) and `example_mcs7_status_hw2-1.209.xml` (HW2-1.209, the
+cold-start sample from the current guide). Wi‑Fi credentials are redacted.
 
 ## Adding New Controls
 

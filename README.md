@@ -69,7 +69,7 @@ Assistant:
 | Get alerted to heater faults          | Heater fault problem sensor and fault-detected event             |
 
 The integration follows Rixen's official
-[MCS Local API documentation](https://documenter.getpostman.com/view/55318949/2sBXwnsBuf).
+[MCS7 Local HTTP API guide](https://rixens.com/pages/mcs7-api-guide).
 
 All temperature values automatically display in your preferred units (Celsius or
 Fahrenheit) based on your Home Assistant settings.

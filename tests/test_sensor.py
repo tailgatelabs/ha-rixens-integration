@@ -194,6 +194,8 @@ class TestSensorEntity:
             (0, "no_fault", None, None),
             (48, "metering_pump_open", "P000200", "fuel_supply_or_pump"),
             (123, "other", None, None),
+            ("P000200", "metering_pump_open", "P000200", "fuel_supply_or_pump"),
+            ("P000315", "other", "P000315", None),
             (255, None, None, None),
         ],
     )

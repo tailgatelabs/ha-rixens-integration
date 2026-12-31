@@ -24,7 +24,7 @@ from custom_components.rixens.api import (
     RixensData,
 )
 
-from .conftest import SAMPLE_XML, SAMPLE_XML_1_208
+from .conftest import SAMPLE_XML, SAMPLE_XML_1_208, SAMPLE_XML_1_209
 
 BASE_URL = "http://192.168.1.1"
 
@@ -395,6 +395,39 @@ class TestParseStatusManufacturerSample:
             "F4": 0,
             "F5": 0,
         }
+
+
+class TestParseStatusApiGuideSample:
+    """Tests for the HW2-1.209 sample from the MCS7 API guide."""
+
+    def test_fault_p_codes_are_kept_as_strings(self):
+        """A P-code must not parse as 0, which means "no fault"."""
+        assert _parse(SAMPLE_XML_1_209).heater.faults == {
+            "AF": 0,
+            "F1": "P000307",
+            "F2": "P000315",
+            "F3": 0,
+            "F4": 0,
+            "F5": 0,
+        }
+
+    def test_temperature_only_sensor_has_no_humidity(self):
+        """Any negative currenthumidity means not available, here -10."""
+        data = _parse(SAMPLE_XML_1_209)
+        assert data.current_temp == 21.0
+        assert data.current_humidity is None
+
+    def test_zero_humidity_is_a_reading(self):
+        xml = SAMPLE_XML_1_209.replace("<currenthumidity>-10<", "<currenthumidity>0<")
+        assert _parse(xml).current_humidity == 0.0
+
+    @pytest.mark.parametrize("mode", [0, 1, 2])
+    def test_aux_enable_is_a_mode(self, mode):
+        """0 = Disabled, 1 = Direct, 2 = External thermostat."""
+        xml = SAMPLE_XML_1_209.replace("<auxenable>0<", f"<auxenable>{mode}<")
+        aux_enable = _parse(xml).settings.aux_enable
+        assert aux_enable == mode
+        assert not isinstance(aux_enable, bool)
 
 
 # ---------------------------------------------------------------------------

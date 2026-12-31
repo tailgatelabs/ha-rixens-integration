@@ -1,11 +1,12 @@
 """API client for Rixens devices.
 
-Implements the Rixen's MCS Local API:
-https://documenter.getpostman.com/view/55318949/2sBXwnsBuf
+Implements the Rixens MCS7 Local HTTP API:
+https://rixens.com/pages/mcs7-api-guide
 
-"The controller is state-owned. Command endpoints submit intent, but actual
-system state must be verified by reading status.xml." Command responses are
-therefore ignored and the coordinator refreshes from status.xml instead.
+"The MCS7 is a state-owned controller [...] Command endpoints submit user
+intent and return 200 OK with an empty response body; confirm actual state
+transitions by polling /status.xml." Command responses are therefore ignored
+and the coordinator refreshes from status.xml instead.
 """
 
 from __future__ import annotations
@@ -34,9 +35,9 @@ MAX_COMMAND_ATTEMPTS = 2
 # a time and each starts at least this long after the previous one finished.
 MIN_REQUEST_INTERVAL = 1.0  # seconds
 
-# Raw values the device reports when no cabin sensor is connected
+# Raw value the device reports when no cabin sensor is connected. Humidity has
+# no single value: any negative reading (e.g. -10 or -999) means not available.
 NO_SENSOR_TEMP = -9990
-NO_SENSOR_HUMIDITY = -999
 # Raw cnstheattimerval when no Hot Water timer is running
 NO_TIMER = -1
 
@@ -72,25 +73,26 @@ class RixensHeaterData:
     """Heater-specific data from the <heater1> element."""
 
     heat_on: bool  # Furnace commanded state (0 = Off, 1 = On)
-    battery_voltage: float  # Battery voltage reading (scale undocumented, see #72)
-    # ECU lifetime operating time in minutes. The docs say "hours"; Rixen's
-    # confirmed minutes (their web portal shows hours), see #72
-    runtime: int
+    battery_voltage: float  # Supply voltage at furnace ECU. Note: Divide by 10 for V
+    runtime: int  # Lifetime furnace ECU operating minutes
     pid_speed: int  # PID controller speed/effort
     flame_temp: float  # Furnace flame temperature. Note: Divide by 100 for °C
     inlet_temp: float  # Glycol inlet temperature. Note: Divide by 100 for °C
     outlet_temp: float  # Glycol outlet temperature. Note: Divide by 100 for °C
-    # Docs: "Altitude reading from mbed"; values are atmospheric pressure in hPa, see #72
-    atmospheric_pressure: float
-    dosing_pump: float  # Dosing pump (Hz); raw value is divided by 10, see #72
-    burner_motor: int  # Burner motor speed
+    atmospheric_pressure: float  # <altitude>: barometric pressure in hPa
+    # Dosing pump (Hz). The docs only say "ECU-scaled drive value"; dividing by
+    # 10 for Hz comes from observed data, see #72
+    dosing_pump: float
+    burner_motor: int  # Combustion air blower motor speed (RPM)
     # Eberspacher defined state (0-40, 200 error state), see HEATER_STATES
     heater_state: int
-    glow_pin: int  # Glow pin (percent)
+    glow_pin: int  # Glow pin drive value (ECU-scaled, e.g. 1043)
     # Furnace in preheat mode (This is an Eberspacher feature, not to be
     # confused with Rixen Preheat Engine)
     preheat: int
-    faults: dict[str, int]
+    # AF (active) and F1-F5 (stored). Numeric values are ints (0 = no fault,
+    # 255 = bus inactive); Eberspächer P-codes such as "P000307" are strings
+    faults: dict[str, int | str]
 
 
 @dataclass
@@ -99,25 +101,27 @@ class RixensSettings:
 
     # Target cabin temperature. Note: Divide by 10 for °C
     setpoint: float | None  # None while the thermostat is off
-    # "Off", a manual speed percentage (0-100) or "Auto" (not 999), per Rixen's
+    # "Off", a manual speed percentage (0-100) or "Auto". The docs say 999 =
+    # Auto, but HW2-1.209 sends the string, see #72
     fan_speed: str
     pump_state: bool  # Circulation pump operational state (0 = Off, 1 = On)
     fan_state: bool  # Air handler fan operational state (0 = Off, 1 = On)
-    # "<x> button showing in Rixen web portal (0 = Off, 1 = On)"
+    # Installed hardware flags (0 = No, 1 = Yes)
     floor_enable: bool
     electric_enable: bool
     engine_enable: bool
     preheat_enable: bool
-    aux_enable: bool
+    # Aux zone mode: 0 = Disabled, 1 = Direct (UI/HTTP), 2 = External thermostat
+    aux_enable: int
     fan_enabled: bool  # Air handler fan toggle state (0 = Off, 1 = On)
     therm_enabled: bool  # Thermostat toggle state (0 = Off, 1 = On)
-    # Docs: "Comfort Hot tank status: 0 = Off, 1 = Warming, 2 = Ready (122°F),
-    # 3 = Max (158°F)". The tank status is in glycolstate instead; Rixen's say
-    # this field may no longer be used, see #72
+    # Docs: "Comfort-Hot glycol tank temperature tier: 0 = Off, 1 = Warming,
+    # 2 = Ready (122°F), 3 = Max (158°F)". Always 0 in live data, even with a
+    # hot tank, and Rixen's said it may be unused; glycolstate is used, see #72
     glycol: int
-    # Bitmask of active heat sources: furnace = 4, electric = 2, engine = 1
-    # (confirmed by Rixen's). Live data also sets 8 while floor heat is
-    # active, which their answer does not cover, see #72
+    # Bitmask of armed heat sources: furnace = 4, electric = 2, engine = 1.
+    # Live data also sets 8 for floor heat, which the docs (0-7) do not
+    # cover, see #72
     heatsources: int
     # Hardware state of each heat source (0 = Off, 1 = ready, 2 = active)
     aux_src: int
@@ -144,9 +148,9 @@ class RixensData:
     zone2_state: int  # State of zone 2
     zone3_state: int  # State of zone 3
     engine_state: int  # Engine add heat enabled (0 = Off, 1 = On)
-    # Glycol tank up to temp. The docs say "0 = No, 1 = Yes"; Rixen's added
-    # 2: 0 = No, 1 = Yes (yellow dot, 120-160°F), 2 = Yes (red dot, above
-    # 160°F), see #72
+    # Glycol tank readiness. The docs say "0 = Warming, 1 = Up to temp"; live
+    # data also has 2. Per Rixen's: 0 = No, 1 = Yes (yellow dot, 120-160°F),
+    # 2 = Yes (red dot, above 160°F), see #72
     glycol_state: int
     # Current cabin temperature in °C, None when no sensor is connected
     current_temp: float | None
@@ -312,11 +316,12 @@ class RixensApi:
         for fault in find("heater1-faults").findall("fault"):
             name = get_text(fault, "name", "")
             if name:
-                heater_data.faults[name] = get_int(fault, "value")
+                value = get_text(fault, "value").strip()
+                heater_data.faults[name] = int(value) if value.isdecimal() else value
 
         settings_elem = find("settings")
         fan_speed = get_text(settings_elem, "fanspeed", DEVICE_FAN_AUTO)
-        # Firmware reports "Auto"; the docs specify 999 = Auto, so accept both
+        # HW2-1.209 reports "Auto"; the docs specify 999 = Auto, so accept both
         if fan_speed == str(FAN_SPEED_AUTO):
             fan_speed = DEVICE_FAN_AUTO
         # Older firmware (HW2-1.205) has no cnstheattimerval
@@ -336,7 +341,7 @@ class RixensApi:
             electric_enable=get_bool(settings_elem, "electricenable"),
             engine_enable=get_bool(settings_elem, "engineenable"),
             preheat_enable=get_bool(settings_elem, "preheatenable"),
-            aux_enable=get_bool(settings_elem, "auxenable"),
+            aux_enable=get_int(settings_elem, "auxenable"),
             fan_enabled=get_bool(settings_elem, "fanenabled"),
             therm_enabled=get_bool(settings_elem, "thermenabled"),
             glycol=get_int(settings_elem, "glycol"),
@@ -351,8 +356,7 @@ class RixensApi:
         )
 
         raw_temp = get_int(root, "currenttemp")
-        # Docs field table says "percentage", but the overview and real data
-        # are tenths %RH, see #72
+        # The docs say "% RH" with no scaling, but real data is tenths, see #72
         raw_humidity = get_int(root, "currenthumidity")
 
         return RixensData(
@@ -366,9 +370,7 @@ class RixensApi:
             engine_state=get_int(root, "enginestate"),
             glycol_state=get_int(root, "glycolstate"),
             current_temp=None if raw_temp == NO_SENSOR_TEMP else raw_temp / 10.0,
-            current_humidity=None
-            if raw_humidity == NO_SENSOR_HUMIDITY
-            else raw_humidity / 10.0,
+            current_humidity=None if raw_humidity < 0 else raw_humidity / 10.0,
             heater=heater_data,
             settings=settings,
         )
