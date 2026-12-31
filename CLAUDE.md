@@ -34,15 +34,16 @@ custom_components/rixens/
 ## Device API
 
 The integration implements the official
-[Rixen's MCS Local API](https://documenter.getpostman.com/view/55318949/2sBXwnsBuf).
-Field and command descriptions from the docs are kept as comments in `api.py`.
-Where the docs differ from observed data, current behaviour is kept and tracked
-in issue #72.
+[Rixens MCS7 Local HTTP API](https://rixens.com/pages/mcs7-api-guide). Field and
+command descriptions from the docs are kept as comments in `api.py`. Where the
+docs differ from observed data, current behaviour is kept and tracked in issue
+#72.
 
 **Status endpoint:** `GET /status.xml` - Returns XML with all device state
 
-- Poll every 2-5 s for live dashboards, never faster than 1 req/s (we use 8 s to
-  reduce recorder writes, #90, plus a refresh ~1 s after each command)
+- Poll every 2-5 s for an active UI or 10-30 s for background logging, never
+  faster than 1 req/s (we use 8 s to reduce recorder writes, #90, plus a refresh
+  ~1 s after each command)
 - `RixensApi` sends one request at a time, at least 1 s apart; status polls
   aren't retried, commands are retried once
 - Command responses are not authoritative; always refresh from `status.xml`
@@ -51,9 +52,12 @@ in issue #72.
 - Confirmed by Rixen's (Oct 2026): `runtime` is minutes; `glycolstate` is 0 =
   not ready, 1 = ready (120-160°F), 2 = hot (>160°F); `heatsources` bits are
   furnace 4, electric 2, engine 1 (8 = floor heat is observed, unconfirmed);
-  `fanspeed` is `Off`, a percentage or `Auto`
-- `currenttemp=-9990` / `currenthumidity=-999` mean no cabin sensor (parsed as
-  `None`)
+  `fanspeed` is `Off`, a percentage or `Auto`. The guide still differs on
+  `glycolstate` and `fanspeed`
+- `currenttemp=-9990` means no cabin sensor, and any negative `currenthumidity`
+  means no humidity reading (both parsed as `None`)
+- Fault values are `0` (none), `255` (bus inactive) or a P-code string such as
+  `P000307`; never parse them as plain integers
 - The device does not escape `&` in strings; `api.py` escapes it before parsing
 - The XML contains Wi-Fi credentials (`key`, `infra_pass`): never log it or
   expose them as entities

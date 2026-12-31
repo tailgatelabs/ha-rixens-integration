@@ -24,6 +24,12 @@ SAMPLE_XML_1_208 = (
     Path(__file__).parent.parent / "example_mcs7_status_hw2-1.208.xml"
 ).read_text()
 
+# Manufacturer's sample from the MCS7 API guide (firmware HW2-1.209), Wi-Fi key
+# redacted. Contains P-code fault strings and a temperature-only cabin sensor.
+SAMPLE_XML_1_209 = (
+    Path(__file__).parent.parent / "example_mcs7_status_hw2-1.209.xml"
+).read_text()
+
 SAMPLE_XML = """\
 <response>
 <version>HW2-1.205 2025_11_20 RIXENS</version>
@@ -115,7 +121,7 @@ def make_rixens_data(
     burner_motor: int = 3532,
     glow_pin: int = 0,
     preheat: int = 0,
-    faults: dict[str, int] | None = None,
+    faults: dict[str, int | str] | None = None,
     version: str = "HW2-1.205 2025_11_20 RIXENS",
     heat_version: str = "1.06 2025-11-21 PID",
     uptime: int = 146691,
@@ -162,7 +168,7 @@ def make_rixens_data(
             electric_enable=electric_enable,
             engine_enable=False,
             preheat_enable=False,
-            aux_enable=False,
+            aux_enable=0,
             fan_enabled=True,
             therm_enabled=therm_enabled,
             glycol=0,

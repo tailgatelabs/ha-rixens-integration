@@ -35,6 +35,10 @@ from .conftest import SAMPLE_XML_1_208, make_rixens_data
         (123, "other"),
         (255, None),
         (None, None),
+        ("P000307", "can_communication_error"),
+        ("P00012A", "start_failed"),
+        ("P000311", "overvoltage"),  # second of a "P000310/P000311" pair
+        ("P000315", "other"),  # not in FAULT_CODES
     ],
 )
 def test_fault_key(code, expected):
@@ -43,7 +47,15 @@ def test_fault_key(code, expected):
 
 @pytest.mark.parametrize(
     ("code", "expected"),
-    [(0, False), (255, False), (None, False), (48, True), (123, True)],
+    [
+        (0, False),
+        (255, False),
+        (None, False),
+        (48, True),
+        (123, True),
+        ("P000307", True),
+        ("P000315", True),
+    ],
 )
 def test_is_fault(code, expected):
     assert is_fault(code) is expected
@@ -74,6 +86,14 @@ def test_every_fault_has_p_code_and_known_class():
         (6, {"code": 6, "p_code": "P000143", "fault_class": "restricted_operation"}),
         (123, {"code": 123, "p_code": None, "fault_class": None}),
         (None, {"code": None, "p_code": None, "fault_class": None}),
+        (
+            "P000311",
+            {"code": "P000311", "p_code": "P000311", "fault_class": "overvoltage"},
+        ),
+        (
+            "P000315",
+            {"code": "P000315", "p_code": "P000315", "fault_class": None},
+        ),
     ],
 )
 def test_fault_attributes(code, expected):
